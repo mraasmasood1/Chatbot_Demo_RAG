@@ -1,0 +1,11 @@
+How can I reset my password?
+To reset your password go to Settings → Account → Reset password. You will receive a reset link by email.
+
+What are the support hours?
+Our support hours are Monday–Friday, 9am–6pm (UTC).
+
+How do I upgrade my subscription?
+Go to Billing → Plans and click Upgrade. Payment methods supported: Visa, MasterCard, PayPal.
+
+How do I contact sales?
+Email sales@example.com or fill the contact form at /contact-sales.
