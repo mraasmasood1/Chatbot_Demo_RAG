@@ -1,49 +1,56 @@
-# app.py
 import os
-import time
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from pydantic import BaseModel
-from langchain.embeddings import OpenAIEmbeddings
+from langchain_openai import OpenAIEmbeddings, OpenAI
 from langchain.vectorstores import Chroma
-from langchain.chat_models import ChatOpenAI
-from langchain.chains import RetrievalQA
+from langchain.chains import ConversationalRetrievalChain
+from langchain.memory import ConversationBufferMemory
+from fastapi.responses import FileResponse
 
+# Load environment variables
 load_dotenv()
+print("OPENAI_API_KEY loaded?", os.getenv("OPENAI_API_KEY")[:10])
 if "OPENAI_API_KEY" not in os.environ:
     raise RuntimeError("Set OPENAI_API_KEY in .env before running app.py")
 
-app = FastAPI(title="RAG Chatbot Demo")
+# Initialize FastAPI
+app = FastAPI()
 
-# load embeddings + chroma
+# --- Homepage route ---
+@app.get("/")
+async def serve_index():
+    return FileResponse(os.path.join("static", "index.html"))
+
+# Load vector store (created by ingest.py)
 emb = OpenAIEmbeddings()
 vect = Chroma(persist_directory="chroma_db", embedding_function=emb)
-retriever = vect.as_retriever(search_kwargs={"k": 4})
 
-# LLM (ChatOpenAI wrapper)
-llm = ChatOpenAI(model_name="gpt-3.5-turbo", temperature=0.0)
-qa = RetrievalQA.from_chain_type(llm=llm, chain_type="stuff", retriever=retriever, return_source_documents=True)
+# Create retriever + memory
+retriever = vect.as_retriever()
+memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
 
-class Query(BaseModel):
+# Define LLM
+llm = OpenAI(temperature=0)
+
+# Create QA chain
+qa_chain = ConversationalRetrievalChain.from_llm(
+    llm=llm,
+    retriever=retriever,
+    memory=memory,
+)
+
+# Request body model
+class QueryRequest(BaseModel):
     question: str
 
+# API endpoint
 @app.post("/query")
-def query(q: Query):
-    t0 = time.perf_counter()
+async def query(req: QueryRequest):
     try:
-        res = qa({"query": q.question})
+        result = qa_chain.invoke({"question": req.question})
+        return {"answer": result["answer"]}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    answer = res.get("result", "")
-    docs = res.get("source_documents", [])
-    sources = []
-    for d in docs[:4]:
-        # include short excerpt + metadata if available
-        excerpt = d.page_content.replace("\n", " ").strip()
-        sources.append(excerpt[:500])
-    elapsed_ms = int((time.perf_counter() - t0) * 1000)
-    return {"answer": answer, "sources": sources, "elapsed_ms": elapsed_ms}
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+        import traceback
+        print("ERROR in /query:", traceback.format_exc())
+        return {"error": str(e)}

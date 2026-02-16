@@ -8,14 +8,14 @@
   <pre id="out"></pre>
 <script>
 document.getElementById('send').onclick = async () => {
-  const q = document.getElementById('q').value;
-  const res = await fetch('/query', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({question: q})
+  const q = document.getElementById('q').value;   // get user input
+  const res = await fetch("http://127.0.0.1:8000/query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question: q })         // send q, not userInput
   });
   const data = await res.json();
-  document.getElementById('out').textContent = JSON.stringify(data,null,2);
+  document.getElementById('out').textContent = JSON.stringify(data, null, 2);
 };
 </script>
 </body>
